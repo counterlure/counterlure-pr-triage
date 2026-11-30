@@ -1,0 +1,8 @@
+{
+  "name": "counterlure-pr-triage",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": { "test": "node --test" }
+}

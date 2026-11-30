@@ -1,0 +1,22 @@
+name: Counterlure PR triage
+description: Flags CVEs in a PR that are being exploited now (EPSS, recent CISA KEV additions, OSV) and PR changes that make code run on open or install.
+author: Counterlure
+branding:
+  icon: shield
+  color: blue
+inputs:
+  github-token:
+    description: Token used to list the PR's files and post the comment.
+    default: ${{ github.token }}
+  comment:
+    description: Post or update one PR comment when something is found ("true" or "false").
+    default: 'true'
+  fail-on:
+    description: Fail the check on "kev", "epss-70" (KEV or EPSS of 70% or more), "any" (also auto-run hooks), or "none".
+    default: none
+  mcp-url:
+    description: Counterlure MCP endpoint.
+    default: https://mcp.counterlure.com/mcp
+runs:
+  using: node24
+  main: src/index.js
