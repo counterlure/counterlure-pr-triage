@@ -59,13 +59,13 @@ function scanPackageJson(name, added, content) {
     const scripts = pkg.scripts && typeof pkg.scripts === 'object' ? pkg.scripts : {};
     for (const hook of LIFECYCLE) {
       if (typeof scripts[hook] === 'string' && new RegExp(`"${hook}"\\s*:`).test(added)) {
-        out.push({ file: name, kind: 'install-hook', detail: `Adds or changes the \`${hook}\` script, which runs on \`npm install\`.` });
+        out.push({ file: name, kind: 'install-hook', detail: `Adds or changes the ${code(hook)} script, which runs on \`npm install\`.` });
       }
     }
     for (const field of DEP_FIELDS) {
       for (const [dep, spec] of Object.entries(pkg[field] || {})) {
         if (typeof spec === 'string' && NON_REGISTRY_SPEC.test(spec.trim()) && added.includes(`"${dep}"`)) {
-          out.push({ file: name, kind: 'non-registry-dependency', detail: `\`${dep}\` installs from \`${spec.slice(0, 80)}\`, not the npm registry, so it skips registry checks and can change without a version bump.` });
+          out.push({ file: name, kind: 'non-registry-dependency', detail: `${code(dep)} installs from ${code(spec.slice(0, 80))}, not the npm registry, so it skips registry checks and can change without a version bump.` });
         }
       }
     }
@@ -93,13 +93,13 @@ function scanPackagePatch(name, patch) {
     for (const hook of LIFECYCLE) {
       // Unknown context (hunk began inside an object we cannot see) still counts: better a false alarm than a miss.
       if (inScripts !== false && new RegExp(`^\\s*"${hook}"\\s*:`).test(line)) {
-        out.push({ file: name, kind: 'install-hook', detail: `Adds or changes the \`${hook}\` script, which runs on \`npm install\`.` });
+        out.push({ file: name, kind: 'install-hook', detail: `Adds or changes the ${code(hook)} script, which runs on \`npm install\`.` });
       }
     }
     const dep = line.match(/^\s*"([^"]+)"\s*:\s*"([^"]+)"/);
     if (dep && !['url', 'repository', 'homepage', 'bugs', 'main', 'module', 'types', 'typings', 'browser', 'bin', 'directory'].includes(dep[1])
       && /^(git\+|git:|github:|gitlab:|bitbucket:|gist:)|^https?:\/\/\S+\.(tgz|tar\.gz)$/i.test(dep[2])) {
-      out.push({ file: name, kind: 'non-registry-dependency', detail: `\`${dep[1]}\` installs from \`${dep[2].slice(0, 80)}\`, not the npm registry.` });
+      out.push({ file: name, kind: 'non-registry-dependency', detail: `${code(dep[1])} installs from ${code(dep[2].slice(0, 80))}, not the npm registry.` });
     }
   }
   return out;
@@ -192,8 +192,16 @@ export function shouldFail(failOn, cveResults, findings) {
   return false;
 }
 
-function cell(s) {
-  return String(s ?? '').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ').slice(0, 160);
+// Text from the PR or from advisories goes into a comment people trust as the bot's own words.
+// Table cells: no pipes, no line breaks, and no live @mentions (a zero-width space after the @).
+export function cell(s) {
+  return String(s ?? '').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ').replace(/@/g, '@\u200b').slice(0, 160);
+}
+
+// An inline code span that PR text cannot close: a backtick in a file name or script would end the
+// span and let the rest render as markdown (links, images, mentions), so backticks become quotes.
+export function code(s) {
+  return '`' + String(s ?? '').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ').replace(/`/g, "'").slice(0, 160) + '`';
 }
 
 // cveResults: [{ cve, via?, result }]. `resolved` marks a re-run that cleared an earlier sticky comment.
@@ -215,9 +223,18 @@ export function renderReport(cveResults, findings, { resolved = false } = {}) {
   }
   if (findings.length) {
     lines.push('**Code that runs without being asked.** Read these before you open the branch in an editor or run an install:', '');
-    for (const f of findings) lines.push(`- \`${cell(f.file)}\`: ${f.detail}`);
+    for (const f of findings) lines.push(`- ${code(f.file)}: ${f.detail}`);
     lines.push('');
   }
   lines.push('<sub>EPSS from FIRST.org, KEV from CISA, advisories from OSV.dev, via the free <a href="https://mcp.counterlure.com/?utm_source=gh_action">Counterlure MCP server</a>. Only advisory IDs are sent; no code leaves the runner.</sub>');
   return lines.join('\n');
 }
+
+// Our sticky comment: starts with the marker AND was written by the Actions bot (or another bot app
+// running this action under its own token), never by a person.
+export function isOwnComment(c, marker = MARKER) {
+  return Boolean(c?.body?.startsWith(marker)) && c.user?.type === 'Bot';
+}
+
+// GitHub's escaping for workflow-command data, so a name with a line break can't start a new command.
+export const escapeData = (s) => String(s ?? '').replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractCves, extractAdvisories, cvesFromOsv, scanFiles, cveSeverity, shouldFail, renderReport, MARKER } from '../src/lib.js';
+import { extractCves, extractAdvisories, cvesFromOsv, scanFiles, cveSeverity, shouldFail, renderReport, isOwnComment, escapeData, MARKER } from '../src/lib.js';
 
 const kinds = (files) => scanFiles(files).map((f) => `${f.file}:${f.kind}`);
 
@@ -93,4 +93,21 @@ test('report is sticky-marked, escapes table cells, shows advisory source, and c
   assert.match(r, /mcp\.counterlure\.com/);
   assert.match(renderReport([], []), /Nothing to flag/);
   assert.match(renderReport([], [], { resolved: true }), /Resolved/);
+});
+
+test('a file name with a backtick cannot break out of its code span', () => {
+  const r = renderReport([], [{ file: 'a`[x](https://evil.example) @someone`.json', kind: 'install-hook', detail: 'd' }]);
+  const line = r.split('\n').find((l) => l.startsWith('- '));
+  assert.equal((line.match(/`/g) || []).length, 2);
+  assert.ok(line.startsWith("- `a'[x]"));
+});
+
+test('only a bot-authored marker comment is treated as our own', () => {
+  assert.equal(isOwnComment({ body: `${MARKER}\nfake`, user: { type: 'User', login: 'mallory' } }), false);
+  assert.equal(isOwnComment({ body: `${MARKER}\nreal`, user: { type: 'Bot', login: 'github-actions[bot]' } }), true);
+  assert.equal(isOwnComment({ body: 'other', user: { type: 'Bot' } }), false);
+});
+
+test('workflow-command data escapes line breaks', () => {
+  assert.equal(escapeData('a\n::error::x%'), 'a%0A::error::x%25');
 });

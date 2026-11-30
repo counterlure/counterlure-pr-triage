@@ -2,7 +2,8 @@
 // GHSA/RUSTSEC/PYSEC/GO advisory IDs), scans added lines for auto-run hooks, writes the job summary and
 // (optionally) one sticky PR comment. No dependencies.
 import { appendFileSync, readFileSync } from 'node:fs';
-import { extractCves, extractAdvisories, cvesFromOsv, scanFiles, isHighRisk, renderReport, shouldFail, MARKER } from './lib.js';
+import { randomBytes } from 'node:crypto';
+import { extractCves, extractAdvisories, cvesFromOsv, scanFiles, isHighRisk, renderReport, shouldFail, isOwnComment, escapeData, MARKER } from './lib.js';
 
 const input = (name, def = '') => (process.env[`INPUT_${name.replace(/ /g, '_').toUpperCase()}`] ?? def).trim() || def;
 const MCP = input('mcp-url', 'https://mcp.counterlure.com/mcp');
@@ -112,13 +113,15 @@ async function attachContents(repo, sha, files) {
       || (/^\.github\/workflows\//i.test(f.filename) && /pull_request_target/.test(f.patch || ''));
     if (!needs) continue;
     budget--;
-    try { f.content = await fetchContent(repo, f.filename, sha); } catch (err) { console.log(`::notice::Could not fetch ${f.filename}: ${err.message}`); }
+    try { f.content = await fetchContent(repo, f.filename, sha); } catch (err) { console.log(`::notice::Could not fetch ${escapeData(f.filename)}: ${escapeData(err.message)}`); }
   }
 }
 
 async function findComment(repo, number) {
   const comments = await paginate(`/repos/${repo}/issues/${number}/comments`, 20);
-  return comments.find((c) => c.body?.startsWith(MARKER)) || null;
+  // Only our own earlier comment counts. Anyone can post a comment that starts with the marker; trusting
+  // it would make us PATCH a comment we cannot edit, and the real report would never appear.
+  return comments.find((c) => isOwnComment(c, MARKER)) || null;
 }
 
 async function writeComment(repo, number, existing, body) {
@@ -151,7 +154,12 @@ async function main() {
   }
   const report = renderReport(cveResults, findings, { resolved: !flagged && Boolean(existing) });
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n');
+  // The report holds PR-controlled text. Workflow commands are switched off while it prints, so a
+  // line in it starting with "::" cannot act as one; the token is random so the PR cannot end the pause.
+  const pause = randomBytes(16).toString('hex');
+  console.log(`::stop-commands::${pause}`);
   console.log(report);
+  console.log(`::${pause}::`);
   // Comment when there is something to say, and update an earlier comment to "Resolved" once the PR is clean.
   if (COMMENT && TOKEN && (flagged || existing) && existing?.body !== report) {
     try { await writeComment(repo, pr.number, existing, report); }
