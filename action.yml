@@ -1,5 +1,5 @@
 name: Counterlure PR triage
-description: Flags CVEs in a PR that are being exploited now (EPSS, recent CISA KEV additions, OSV) and PR changes that make code run on open or install.
+description: Flags exploited CVEs (EPSS, CISA KEV, OSV) and run-on-open or install hooks in pull requests.
 author: Counterlure
 branding:
   icon: shield
