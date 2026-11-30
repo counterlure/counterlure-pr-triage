@@ -2,10 +2,18 @@
 
 A GitHub Action for two questions a reviewer should ask before merging, or even checking out, a pull request:
 
-1. **Is any CVE in this PR being exploited right now?** Dependabot and Renovate PRs list CVEs. The action looks each one up in FIRST.org EPSS, recent additions to the CISA KEV catalog and OSV.dev, and tells you which bumps to merge today.
-2. **Does this PR make code run without being asked?** It flags added lines that set a VS Code task to `runOn: folderOpen`, add `preinstall`/`install`/`postinstall`/`prepare` scripts, point `.npmrc` at another registry, or add dev container start commands. These are how fake "take-home test" repos and poisoned contributions run code the moment you open them.
+1. **Is any CVE in this PR being exploited right now?** Dependabot and Renovate PRs list CVEs and GHSA, RUSTSEC, PYSEC or GO advisory IDs (mapped to CVEs through OSV.dev aliases). The action looks each CVE up in FIRST.org EPSS, the full CISA KEV catalog and OSV.dev, and tells you which bumps to merge today.
+2. **Does this PR make code run without being asked?** It flags added lines that:
+   - set a VS Code task to `runOn: folderOpen`, turn on `task.allowAutomaticTasks`, or add a `preLaunchTask`
+   - add npm install-time scripts (`preinstall`, `install`, `postinstall`, `preprepare`, `prepare`, `postprepare`, `prepublish`) inside `"scripts"`
+   - add git, GitHub or tarball dependencies, point `.npmrc` at another registry, or set `yarnPath` in `.yarnrc.yml`
+   - add dev container commands, `build.rs`, `.envrc`, submodule URLs or Husky git hooks
+   - add `setup.py` shell or network calls, or change a `pyproject.toml` build backend or hook
+   - add `pull_request_target` to a workflow
 
-Only CVE IDs leave the runner. The file scan runs locally on the PR diff. No API key.
+   If GitHub omits the diff for one of these files (too large), the action fetches the file instead, or says it could not inspect it. These are how fake "take-home test" repos and poisoned contributions run code the moment you open them.
+
+Only advisory IDs leave the runner (to OSV.dev and Counterlure). Lookups go in batches of 10 with one retry. When a PR that was flagged becomes clean, the sticky comment is updated to say so. The file scan runs locally on the PR diff. No API key.
 
 ## Use
 
@@ -29,7 +37,7 @@ The action needs no checkout: it reads the PR through the API.
 
 | Input | Default | |
 | --- | --- | --- |
-| `fail-on` | `none` | Fail the check on `kev` (newly added to KEV), `epss-70` (that or EPSS ≥ 70%), or `any` (also auto-run hooks). |
+| `fail-on` | `none` | Fail the check on `kev` (in the CISA KEV catalog), `epss-70` (that or EPSS ≥ 70%), or `any` (also auto-run hooks). |
 | `comment` | `true` | Post one PR comment when something is found, and update it on later pushes. |
 | `github-token` | `github.token` | Lists PR files and posts the comment. Fork PRs get a read-only token, so they get the job summary only. |
 | `mcp-url` | `https://mcp.counterlure.com/mcp` | The Counterlure MCP endpoint. |
