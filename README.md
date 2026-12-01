@@ -1,6 +1,6 @@
 # Counterlure PR triage
 
-A GitHub Action for two questions a reviewer should ask before merging, or even checking out, a pull request:
+A GitHub Action for four questions a reviewer should ask before merging, or even checking out, a pull request:
 
 1. **Is any CVE in this PR being exploited right now?** Dependabot and Renovate PRs list CVEs and GHSA, RUSTSEC, PYSEC or GO advisory IDs (mapped to CVEs through OSV.dev aliases). The action looks each CVE up in FIRST.org EPSS, the full CISA KEV catalog and OSV.dev, and tells you which bumps to merge today.
 2. **Does this PR make code run without being asked?** It flags added lines that:
